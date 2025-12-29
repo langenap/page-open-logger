@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Page Open Logger</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    /* Keep the iframe content minimal and invisible */
+    body { margin:0; background:transparent; }
+    .status { display:none; }
+  </style>
+</head>
+<body>
+  <div class="status" id="status">logging…</div>
+  <script>
+    (function () {
+      // ---- PASTE YOUR FLOW HTTP POST URL BELOW ----
+      const FLOW_URL = "https://default75f0d8e586444d20a14eccb4e8659e.f0.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/27e20b1c6e4144fd9aabdf2d18caa95e/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=0tuh3SiwNT6uyscnID7Tp88FTZlDyw3hwuIiASctmZQ";
+
+      // Create a lightweight session id for deduplication across refreshes
+      const sidKey = "pageOpenSessionId";
+      const sessionId =
+        sessionStorage.getItem(sidKey) ||
+        (function () {
+          const v = (crypto && crypto.randomUUID) ? crypto.randomUUID() : (Math.random().toString(36).slice(2) + Date.now());
+          sessionStorage.setItem(sidKey, v);
+          return v;
+        })();
+
+      // Try to read SharePoint context if hosted in SharePoint
+      const sp = window._spPageContextInfo || {};
+      const now = new Date();
+
+      // Build payload (generic — works even outside SharePoint)
+      const payload = {
+        PageUrl: (function () {
+          // If iframe is embedded in a SharePoint page, parent might be the page we care about.
+          // Fallback to this iframe’s URL.
+          try {
+            return window.top.location.href;
+          } catch (e) {
+            return window.location.href;
+          }
+        })(),
+        PageTitle: (function () {
+          try {
+            return window.top.document.title || "";
+          } catch (e) {
+            return document.title || "";
+          }
+        })(),
+        SiteUrl: sp.siteAbsoluteUrl || (function () {
+          try { return window.top.location.origin; } catch (e) { return window.location.origin; }
+        })(),
+        UserDisplayName: sp.userDisplayName || "",
+        UserLogin: sp.userLoginName || "",
+        ClientTime: now.toISOString(),
+        UserAgent: navigator.userAgent,
+        SessionId: sessionId,
+        Extra: JSON.stringify({
+          culture: sp.currentUICultureName || navigator.language || "",
+          webTitle: sp.webTitle || "",
+          timeZoneOffsetMin: now.getTimezoneOffset()
+        })
+      };
+
+      // Fire-and-forget POST
+      fetch(FLOW_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+      .then(() => { /* Optional: show status or do nothing */ })
+      .catch(() => { /* Silent failure */ });
+    })();
+  </script>
+</body>
+</html>
